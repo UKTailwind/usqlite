@@ -103273,7 +103273,9 @@ SQLITE_API int sqlite3_blob_reopen(sqlite3_blob *pBlob, sqlite3_int64 iRow){
 ** to a level 0 PMA. The purpose of this limit is to prevent various integer
 ** overflows. 512MiB.
 */
-#define SQLITE_MAX_PMASZ    (1<<29)
+#ifndef SQLITE_MAX_PMASZ            /* (usqlite: settable, usqlite_config.h) */
+# define SQLITE_MAX_PMASZ    (1<<29)
+#endif
 
 /*
 ** Private objects used by the sorter

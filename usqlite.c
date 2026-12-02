@@ -57,6 +57,10 @@ SOFTWARE.
 
 #ifdef SQLITE_OMIT_ANALYZE
 SQLITE_PRIVATE void sqlite3Analyze(Parse *pParse, Token *pName1, Token *pName2) {
+    // (the parser still calls it under SQLITE_OMIT_ANALYZE: an error, where it did nothing and ANALYZE seemed to work)
+    (void)pName1;
+    (void)pName2;
+    sqlite3ErrorMsg(pParse, "ANALYZE is not available");
 }
 
 #if __GNUC__

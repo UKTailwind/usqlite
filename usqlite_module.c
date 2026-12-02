@@ -124,6 +124,21 @@ static MP_DEFINE_CONST_FUN_OBJ_0(usqlite_init_obj, usqlite_init);
 
 // ------------------------------------------------------------------------------
 
+#ifndef SQLITE_OMIT_PROGRESS_CALLBACK
+// Every 1,000 of SQLite's virtual machine steps: the port's events seen to (MICROPY_INTERNAL_EVENT_HOOK: the
+// keys, so a Ctrl-C), and a pending exception (the KeyboardInterrupt) ends the statement with SQLITE_INTERRUPT;
+// it is raised once SQLite has returned. Not mp_event_handle_nowait(), which would raise it here, inside SQLite.
+// A long statement could not be stopped, which looked like a hang. (A single long step, one pass of a sort, still
+// runs to its end.)
+static int usqlite_progress(void *arg) {
+    (void)arg;
+    MICROPY_INTERNAL_EVENT_HOOK;
+    return MP_STATE_MAIN_THREAD(mp_pending_exception) != MP_OBJ_NULL;
+}
+#endif
+
+// ------------------------------------------------------------------------------
+
 static mp_obj_t usqlite_connect(mp_obj_t filename) {
     initialize();
 
@@ -144,6 +159,9 @@ static mp_obj_t usqlite_connect(mp_obj_t filename) {
     }
 
     usqlite_logprintf(___FUNC___ " connected: '%s'\n", pFilename);
+    #ifndef SQLITE_OMIT_PROGRESS_CALLBACK
+    sqlite3_progress_handler(db, 1000, usqlite_progress, NULL);
+    #endif
 
     mp_obj_t args[1] =
     {

@@ -59,7 +59,7 @@ SOFTWARE.
 #define SQLITE_OMIT_LOAD_EXTENSION 1
 #define SQLITE_OMIT_LOCALTIME 1
 #define SQLITE_OMIT_LOOKASIDE 1
-#define SQLITE_OMIT_PROGRESS_CALLBACK 1
+// (the progress callback is kept: it is how Ctrl-C ends a long statement, usqlite_module.c)
 #define SQLITE_OMIT_QUICKBALANCE 1
 #define SQLITE_OMIT_SHARED_CACHE 1
 #define SQLITE_OMIT_TCL_VARIABLE 1
@@ -85,6 +85,12 @@ SOFTWARE.
 // so it is just an unlocked counter per malloc/free.
 #define SQLITE_DEFAULT_MEMSTATUS 1
 #define SQLITE_ZERO_MALLOC 1
+// The sorter (ORDER BY, GROUP BY, DISTINCT, CREATE INDEX) keeps rows in memory up to the page cache's size before
+// it writes a run to a temporary file, and a big cache then made a big sorter that filled the pool to its edge (the
+// PC3's 4 MB pool hang): at most this, whatever the cache (sqlite3.c's own definition is guarded for it)
+#ifndef SQLITE_MAX_PMASZ
+#define SQLITE_MAX_PMASZ (256 * 1024)
+#endif
 
 
 // ------------------------------------------------------------------------------

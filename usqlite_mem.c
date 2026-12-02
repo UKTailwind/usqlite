@@ -62,10 +62,30 @@ void usqlite_mem_init(void) {
     }
 
     MP_STATE_VM(usqlite_heap) = heap;
+    // The page cache in slots of its own, carved from the front of the pool, each exactly a 4 KB page and
+    // SQLite's header for it (SQLITE_CONFIG_PAGECACHE): in MEMSYS5, which rounds each block up to a power of
+    // two, every cached page was an 8 KB block, so the cache cost twice its size and a 1.5 MB cache in a 3 MB
+    // pool ran out of memory at its first big query. The default cache_size (SQLITE_DEFAULT_CACHE_SIZE, -KiB)
+    // is as many pages as these slots hold; a page of another size, or more pages, come from the rest.
+    char *pool = heap;
+    int size = MEMSYS5_HEAP_SIZE, hdr = 0, cache = -(SQLITE_DEFAULT_CACHE_SIZE) * 1024;
+    if (cache > 0 && cache < size) {
+        sqlite3_config(SQLITE_CONFIG_PCACHE_HDRSZ, &hdr);
+        int slot = (4096 + hdr + 7) & ~7, n = cache / slot;
+        if (n > 0 && sqlite3_config(SQLITE_CONFIG_PAGECACHE, pool, slot, n) == SQLITE_OK) {
+            pool += n * slot;
+            size -= n * slot;
+        }
+    }
     // Third arg is MEMSYS5's minimum allocation (atom) size: it must be a sane
     // power of two, not 0 -- 0 becomes a 1-byte atom and cripples the buddy
     // allocator with control overhead. 64 bytes is in SQLite's recommended range.
-    sqlite3_config(SQLITE_CONFIG_HEAP, heap, MEMSYS5_HEAP_SIZE, 64);
+    sqlite3_config(SQLITE_CONFIG_HEAP, pool, size, 64);
+    // The sorter's least memory is SQLITE_SORTER_PMASZ, 250 pages (about 1 MB), whatever the cache: a block a
+    // buddy allocator seldom has free in a 2 MB pool and never in a 512 KB one (a 200,000-row ORDER BY failed
+    // "out of memory"). A sixteenth of the pool instead.
+    int pages = size / 16 / 4096;
+    sqlite3_config(SQLITE_CONFIG_PMASZ, (unsigned)(pages > 0 ? pages : 1));
 }
 #endif
 

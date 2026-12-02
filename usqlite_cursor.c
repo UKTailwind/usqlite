@@ -26,6 +26,7 @@ SOFTWARE.
 
 #include "py/objstr.h"
 #include "py/objtuple.h"
+#include "py/runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -187,6 +188,15 @@ MP_DEFINE_CONST_FUN_OBJ_1(usqlite_cursor_close_obj, usqlite_cursor_close);
 
 // ------------------------------------------------------------------------------
 
+// A statement stopped by usqlite_progress (usqlite_module.c: a Ctrl-C) ends with SQLITE_INTERRUPT: the pending
+// KeyboardInterrupt is raised here and taken off the pending list, so the program sees it alone, from the call it
+// interrupted. Raised as a usqlite error, the interrupt still pending went off again in the program's own handler
+// for the error, and a try ... except KeyboardInterrupt around the call did not catch it.
+static void cursor_interrupted(void) {
+    mp_handle_pending(MP_HANDLE_PENDING_CALLBACKS_AND_EXCEPTIONS);
+    mp_raise_msg(&usqlite_Error, MP_ERROR_TEXT("interrupted"));      // (no exception was pending)
+}
+
 static int stepExecute(usqlite_cursor_t *self) {
     if (!self->stmt) {
         return self->rc;
@@ -207,6 +217,10 @@ static int stepExecute(usqlite_cursor_t *self) {
             // connection's cursor list until close. This is what stops a
             // long-lived connection's SELECTs from piling up in the heap.
             cursor_finish(self);
+            break;
+
+        case SQLITE_INTERRUPT:
+            cursor_interrupted();
             break;
 
         case SQLITE_ERROR:
@@ -547,6 +561,10 @@ static mp_obj_t usqlite_cursor_iternext(mp_obj_t self_in) {
 
         case SQLITE_DONE:
             // self->rc = sqlite3_reset(self->stmt);
+            break;
+
+        case SQLITE_INTERRUPT:
+            cursor_interrupted();
             break;
 
         case SQLITE_ERROR:
